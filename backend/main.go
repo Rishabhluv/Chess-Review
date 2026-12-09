@@ -22,7 +22,12 @@ func main() {
     router.GET(
     "/api/v1/chesscom/:username/archives",
     handlers.GetChessComArchives,
-)
+    )
+
+    router.GET(
+    "/api/v1/chesscom/:username/games/:year/:month",
+    handlers.GetChessComGames,
+    )
 
     router.Run(":8080")
 }
