@@ -1,24 +1,54 @@
 package handlers
 
 import (
-    "net/http"
+	"context"
+	"net/http"
+	"time"
 
-    "github.com/gin-gonic/gin"
+	"chess-review/backend/engine"
+
+	"github.com/gin-gonic/gin"
 )
 
-func UploadGame(c *gin.Context) {
-    file, err := c.FormFile("pgn")
+type AnalyzeGameRequest struct {
+	PGN string `json:"pgn" binding:"required"`
+}
 
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{
-            "error": "PGN file is required",
-        })
-        return
-    }
+func AnalyzeGame(c *gin.Context) {
+	// Step 1: Receive the PGN from the frontend.
+	var request AnalyzeGameRequest
 
-    c.JSON(http.StatusOK, gin.H{
-        "message":  "PGN file received successfully",
-        "filename": file.Filename,
-        "size":     file.Size,
-    })
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Valid PGN is required",
+		})
+		return
+	}
+
+	// Step 2: Parse the PGN.
+	parsed, err := engine.ParsePGN(request.PGN)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	// Step 3: Analyse the game using Stockfish.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
+	defer cancel()
+
+	results, err := engine.AnalyzeMoves(ctx, parsed, 10)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	// Step 4: Return the move-by-move analysis.
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Game analysed successfully",
+		"moves":   results,
+	})
 }
