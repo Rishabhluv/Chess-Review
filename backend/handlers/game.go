@@ -46,9 +46,13 @@ func AnalyzeGame(c *gin.Context) {
 		return
 	}
 
-	// Step 4: Return the move-by-move analysis.
+	// Step 4: Calculate game-level statistics.
+	statistics := engine.CalculateGameAccuracy(results)
+
+	// Step 5: Return the analysis and statistics.
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Game analysed successfully",
-		"moves":   results,
+		"message":    "Game analysed successfully",
+		"moves":      results,
+		"statistics": statistics,
 	})
 }

@@ -27,9 +27,7 @@ func ParsePGN(pgnText string) (ParsedGame, error) {
 	// Reconstruct the game.
 	game := chess.NewGame(pgnOption)
 
-	// Get the starting position and all subsequent positions.
-
-	// Get the starting position and all subsequent positions.
+	// Extract all board positions as FEN.
 	positions := game.Positions()
 
 	fenPositions := make([]string, 0, len(positions))

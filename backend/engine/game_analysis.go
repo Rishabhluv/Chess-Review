@@ -3,8 +3,9 @@ package engine
 import (
 	"context"
 	"fmt"
-	"github.com/corentings/chess/v2"
 	"strings"
+
+	"github.com/corentings/chess/v2"
 )
 
 type PositionAnalysis struct {
@@ -31,49 +32,96 @@ func AnalyzeMoves(ctx context.Context, parsed ParsedGame, depth int) ([]MoveAnal
 
 	results := make([]MoveAnalysis, 0, len(parsed.PlayedMoves))
 
-	for i, move := range parsed.PlayedMoves {
+	for i, playedMoveUCI := range parsed.PlayedMoves {
+		beforeFEN := parsed.Positions[i]
+		afterFEN := parsed.Positions[i+1]
+
 		// 1. Analyse the original position.
-		before, err := AnalyzePosition(ctx, parsed.Positions[i], depth)
+		before, err := AnalyzePosition(ctx, beforeFEN, depth)
 		if err != nil {
-			return nil, fmt.Errorf("failed to analyse position before move %d: %w", i+1, err)
+			return nil, fmt.Errorf(
+				"failed to analyse position before move %d: %w",
+				i+1,
+				err,
+			)
 		}
 
-		// 2. Apply Stockfish's recommended move.
-		bestMoveFEN, err := applyUCIMove(
-			parsed.Positions[i],
-			before.BestMove,
-		)
+		// 2. Convert the player's actual move from UCI to SAN.
+		playedMoveSAN, err := convertUCIMoveToSAN(beforeFEN, playedMoveUCI)
 		if err != nil {
-			return nil, fmt.Errorf("failed to apply best move for move %d: %w", i+1, err)
+			return nil, fmt.Errorf(
+				"failed to convert played move for move %d: %w",
+				i+1,
+				err,
+			)
 		}
 
-		// 3. Analyse the position after Stockfish's recommended move.
+		// 3. Convert Stockfish's recommended move from UCI to SAN.
+		bestMoveSAN, err := convertUCIMoveToSAN(beforeFEN, before.BestMove)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"failed to convert best move for move %d: %w",
+				i+1,
+				err,
+			)
+		}
+
+		// 4. Apply Stockfish's recommended move.
+		bestMoveFEN, err := applyUCIMove(beforeFEN, before.BestMove)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"failed to apply best move for move %d: %w",
+				i+1,
+				err,
+			)
+		}
+
+		// 5. Analyse the position after the recommended move.
 		bestMoveAfter, err := AnalyzePosition(ctx, bestMoveFEN, depth)
 		if err != nil {
-			return nil, fmt.Errorf("failed to analyse best move for move %d: %w", i+1, err)
+			return nil, fmt.Errorf(
+				"failed to analyse best move for move %d: %w",
+				i+1,
+				err,
+			)
 		}
 
-		// Keep the rest of your existing code below.
-
-		after, err := AnalyzePosition(ctx, parsed.Positions[i+1], depth)
+		// 6. Analyse the position after the player's actual move.
+		after, err := AnalyzePosition(ctx, afterFEN, depth)
 		if err != nil {
-			return nil, fmt.Errorf("failed to analyse position after move %d: %w", i+1, err)
+			return nil, fmt.Errorf(
+				"failed to analyse position after move %d: %w",
+				i+1,
+				err,
+			)
 		}
 
-		// Get White's evaluation after the player's actual move.
-		afterScore, err := getWhiteScore(parsed.Positions[i+1], after)
+		// 7. Get White's evaluation after the actual move.
+		afterScore, err := getWhiteScore(afterFEN, after)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf(
+				"failed to get evaluation after move %d: %w",
+				i+1,
+				err,
+			)
 		}
 
-		// Get White's evaluation after Stockfish's recommended move.
+		// 8. Get White's evaluation after Stockfish's recommended move.
 		bestMoveAfterScore, err := getWhiteScore(bestMoveFEN, bestMoveAfter)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf(
+				"failed to get best-move evaluation for move %d: %w",
+				i+1,
+				err,
+			)
 		}
 
-		fields := strings.Fields(parsed.Positions[i])
+		fields := strings.Fields(beforeFEN)
+		if len(fields) < 2 {
+			return nil, fmt.Errorf("invalid FEN before move %d", i+1)
+		}
 
+		// 9. Calculate centipawn loss from the mover's perspective.
 		centipawnLoss := calculateCentipawnLoss(
 			bestMoveAfterScore,
 			afterScore,
@@ -82,8 +130,8 @@ func AnalyzeMoves(ctx context.Context, parsed ParsedGame, depth int) ([]MoveAnal
 
 		results = append(results, MoveAnalysis{
 			MoveNumber:     i + 1,
-			PlayedMove:     move,
-			BestMove:       before.BestMove,
+			PlayedMove:     playedMoveSAN,
+			BestMove:       bestMoveSAN,
 			Before:         before,
 			After:          after,
 			BestMoveAfter:  bestMoveAfter,
@@ -103,22 +151,44 @@ func AnalyzeGame(ctx context.Context, parsed ParsedGame, depth int) ([]PositionA
 	results := make([]PositionAnalysis, 0, len(parsed.Positions))
 
 	for i, fen := range parsed.Positions {
-		// Analyse the current board position using Stockfish.
 		analysis, err := AnalyzePosition(ctx, fen, depth)
 		if err != nil {
-			return nil, fmt.Errorf("failed to analyse position %d: %w", i, err)
+			return nil, fmt.Errorf(
+				"failed to analyse position %d: %w",
+				i,
+				err,
+			)
 		}
 
-		result := PositionAnalysis{
+		results = append(results, PositionAnalysis{
 			MoveNumber: i,
 			FEN:        fen,
 			Analysis:   analysis,
-		}
-
-		results = append(results, result)
+		})
 	}
 
 	return results, nil
+}
+
+// convertUCIMoveToSAN converts a UCI move such as e2e4 into SAN such as e4.
+// The FEN must represent the position before the move is played.
+func convertUCIMoveToSAN(fen string, uciMove string) (string, error) {
+	fenOption, err := chess.FEN(fen)
+	if err != nil {
+		return "", fmt.Errorf("invalid FEN: %w", err)
+	}
+
+	game := chess.NewGame(fenOption)
+	position := game.Position()
+
+	move, err := chess.UCINotation{}.Decode(position, uciMove)
+	if err != nil {
+		return "", fmt.Errorf("invalid UCI move %s: %w", uciMove, err)
+	}
+
+	sanMove := chess.AlgebraicNotation{}.Encode(position, move)
+
+	return sanMove, nil
 }
 
 func getWhiteScore(fen string, analysis Analysis) (int, error) {
@@ -177,7 +247,6 @@ func classifyMove(centipawnLoss int) string {
 }
 
 func applyUCIMove(fen string, uciMove string) (string, error) {
-	// Load the current position from FEN.
 	fenOption, err := chess.FEN(fen)
 	if err != nil {
 		return "", fmt.Errorf("invalid FEN: %w", err)
@@ -186,13 +255,11 @@ func applyUCIMove(fen string, uciMove string) (string, error) {
 	game := chess.NewGame(fenOption)
 	position := game.Position()
 
-	// Convert Stockfish's UCI move into a legal chess move.
 	move, err := chess.UCINotation{}.Decode(position, uciMove)
 	if err != nil {
 		return "", fmt.Errorf("invalid UCI move %s: %w", uciMove, err)
 	}
 
-	// Apply the move and return the resulting FEN.
 	nextPosition := position.Update(move)
 
 	return nextPosition.String(), nil
