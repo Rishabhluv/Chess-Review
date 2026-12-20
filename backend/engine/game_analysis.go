@@ -128,6 +128,29 @@ func AnalyzeMoves(ctx context.Context, parsed ParsedGame, depth int) ([]MoveAnal
 			fields[1],
 		)
 
+		brilliant, err := detectBrilliant(
+	ctx,
+	beforeFEN,
+	afterFEN,
+	playedMoveUCI,
+	after,
+	centipawnLoss,
+	depth,
+)
+if err != nil {
+	return nil, fmt.Errorf(
+		"failed to check brilliant move %d: %w",
+		i+1,
+		err,
+	)
+}
+
+classification := classifyMove(centipawnLoss)
+
+if brilliant {
+	classification = "Brilliant"
+}
+
 		results = append(results, MoveAnalysis{
 			MoveNumber:     i + 1,
 			PlayedMove:     playedMoveSAN,
@@ -136,7 +159,7 @@ func AnalyzeMoves(ctx context.Context, parsed ParsedGame, depth int) ([]MoveAnal
 			After:          after,
 			BestMoveAfter:  bestMoveAfter,
 			CentipawnLoss:  centipawnLoss,
-			Classification: classifyMove(centipawnLoss),
+			Classification: classification,
 		})
 	}
 
@@ -191,6 +214,8 @@ func convertUCIMoveToSAN(fen string, uciMove string) (string, error) {
 	return sanMove, nil
 }
 
+const mateScoreBase = 1_000_000
+
 func getWhiteScore(fen string, analysis Analysis) (int, error) {
 	fields := strings.Fields(fen)
 
@@ -202,12 +227,44 @@ func getWhiteScore(fen string, analysis Analysis) (int, error) {
 		return 0, fmt.Errorf("invalid active color in FEN")
 	}
 
-	if analysis.Centipawns == nil {
-		return 0, fmt.Errorf("position has no centipawn evaluation")
+	var score int
+
+	if analysis.NoLegalMoves {
+		// Checkmate: the side to move has lost.
+		if analysis.MateIn != nil && *analysis.MateIn == 0 {
+			score = -mateScoreBase
+
+		// Stalemate: the game is drawn.
+		} else if analysis.Centipawns != nil && *analysis.Centipawns == 0 {
+			score = 0
+		} else {
+			return 0, fmt.Errorf(
+				"unexpected evaluation for terminal position",
+			)
+		}
+	} else if analysis.Centipawns != nil {
+		score = *analysis.Centipawns
+
+	} else if analysis.MateIn != nil {
+		mate := *analysis.MateIn
+
+		distance := mate
+		if distance < 0 {
+			distance = -distance
+		}
+
+		score = mateScoreBase - distance
+
+		if mate < 0 {
+			score = -score
+		}
+	} else {
+		return 0, fmt.Errorf(
+			"position has neither centipawn nor mate evaluation",
+		)
 	}
 
-	score := *analysis.Centipawns
-
+	// Convert Stockfish's side-to-move score to White's perspective.
 	if fields[1] == "b" {
 		score = -score
 	}

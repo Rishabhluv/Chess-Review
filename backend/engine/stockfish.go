@@ -11,10 +11,11 @@ import (
 )
 
 type Analysis struct {
-	BestMove    string
-	Centipawns  *int
-	MateIn      *int
-	Depth       int
+    BestMove     string
+    Centipawns   *int
+    MateIn       *int
+    Depth        int
+    NoLegalMoves bool
 }
 
 // AnalyzePosition starts Stockfish, analyses a FEN position,
@@ -124,8 +125,12 @@ func AnalyzePosition(ctx context.Context, fen string, depth int) (Analysis, erro
 	}
 
 	if result.BestMove == "" {
-		return result, fmt.Errorf("stockfish did not return a best move")
-	}
+    return result, fmt.Errorf("stockfish did not return a best move")
+}
+
+if result.BestMove == "0000" || result.BestMove == "(none)" {
+    result.NoLegalMoves = true
+}
 
 	return result, nil
 }
