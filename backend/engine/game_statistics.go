@@ -1,117 +1,94 @@
 package engine
-
+ 
 import "math"
-
+ 
 type MoveStatistics struct {
 	TotalMoves int     `json:"totalMoves"`
+	Brilliant  int     `json:"brilliant"`
+	Great      int     `json:"great"`
 	Best       int     `json:"best"`
 	Excellent  int     `json:"excellent"`
 	Good       int     `json:"good"`
+	Book       int     `json:"book"`
 	Inaccuracy int     `json:"inaccuracy"`
 	Mistake    int     `json:"mistake"`
+	Miss       int     `json:"miss"`
 	Blunder    int     `json:"blunder"`
 	Accuracy   float64 `json:"accuracy"`
 }
-
+ 
 type GameStatistics struct {
 	TotalMoves int            `json:"totalMoves"`
 	White      MoveStatistics `json:"white"`
 	Black      MoveStatistics `json:"black"`
 }
-
+ 
+// CalculateGameStatistics counts each player's classifications and
+// estimates their accuracy.
 func CalculateGameStatistics(moves []MoveAnalysis) GameStatistics {
-	var stats GameStatistics
-
-	stats.TotalMoves = len(moves)
-
-	for i, move := range moves {
-		// Even indexes are White's moves; odd indexes are Black's.
-		if i%2 == 0 {
-			stats.White.TotalMoves++
+	stats := GameStatistics{TotalMoves: len(moves)}
+ 
+	for _, move := range moves {
+		if move.Color == "w" {
 			updateMoveStatistics(&stats.White, move)
 		} else {
-			stats.Black.TotalMoves++
 			updateMoveStatistics(&stats.Black, move)
 		}
 	}
-
-	stats.White.Accuracy = calculateAccuracy(stats.White)
-	stats.Black.Accuracy = calculateAccuracy(stats.Black)
-
+ 
+	stats.White.Accuracy = playerAccuracy(moves, "w")
+	stats.Black.Accuracy = playerAccuracy(moves, "b")
+ 
 	return stats
 }
-
+ 
 func updateMoveStatistics(stats *MoveStatistics, move MoveAnalysis) {
+	stats.TotalMoves++
+ 
 	switch move.Classification {
-	case "Best":
+	case Brilliant:
+		stats.Brilliant++
+	case Great:
+		stats.Great++
+	case Best:
 		stats.Best++
-	case "Excellent":
+	case Excellent:
 		stats.Excellent++
-	case "Good":
+	case Good:
 		stats.Good++
-	case "Inaccuracy":
+	case Book:
+		stats.Book++
+	case Inaccuracy:
 		stats.Inaccuracy++
-	case "Mistake":
+	case Mistake:
 		stats.Mistake++
-	case "Blunder":
+	case Miss:
+		stats.Miss++
+	case Blunder:
 		stats.Blunder++
 	}
 }
-
-func calculateAccuracy(stats MoveStatistics) float64 {
-	if stats.TotalMoves == 0 {
-		return 0
-	}
-
-	totalLoss := 0
-
-	// The classification counts are separate from CPL.
-	// We calculate accuracy using the actual centipawn loss.
-	// Note: this is an approximate project-specific metric.
-	//
-	// The caller's moves are used to calculate the average CPL
-	// in CalculateGameStatisticsWithMoves.
-	_ = totalLoss
-
-	return 0
-}
-
-// CalculateGameAccuracy calculates a separate estimated accuracy
-// for each player using their average centipawn loss.
-func CalculateGameAccuracy(moves []MoveAnalysis) GameStatistics {
-	stats := CalculateGameStatistics(moves)
-
-	var whiteLoss, blackLoss int
-
-	for i, move := range moves {
-		if i%2 == 0 {
-			whiteLoss += move.CentipawnLoss
-		} else {
-			blackLoss += move.CentipawnLoss
+ 
+// accuracyDecay sets how quickly accuracy falls as expected points are lost.
+// Chess.com's formula is private, so this was fitted to the accuracies its
+// API reports for real games.
+const accuracyDecay = 14.75
+ 
+// playerAccuracy averages the accuracy of each of a player's moves.
+func playerAccuracy(moves []MoveAnalysis, color string) float64 {
+	total, count := 0.0, 0
+ 
+	for _, move := range moves {
+		if move.Color == color {
+			total += 100 * math.Exp(-accuracyDecay*move.ExpectedPointsLost)
+			count++
 		}
 	}
-
-	stats.White.Accuracy = accuracyFromLoss(
-		whiteLoss,
-		stats.White.TotalMoves,
-	)
-
-	stats.Black.Accuracy = accuracyFromLoss(
-		blackLoss,
-		stats.Black.TotalMoves,
-	)
-
-	return stats
-}
-
-func accuracyFromLoss(totalLoss, totalMoves int) float64 {
-	if totalMoves == 0 {
+ 
+	if count == 0 {
 		return 0
 	}
-
-	averageLoss := float64(totalLoss) / float64(totalMoves)
-
-	accuracy := 100 * math.Exp(-0.003*averageLoss)
-
-	return math.Round(accuracy*100) / 100
+ 
+	return math.Round(total/float64(count)*100) / 100
 }
+ 

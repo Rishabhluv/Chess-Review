@@ -1,17 +1,19 @@
 module chess-review/backend
-
+ 
 go 1.26.10
-
-require github.com/gin-gonic/gin v1.12.0
-
+ 
+require (
+	github.com/corentings/chess/v2 v2.6.1
+	github.com/gin-contrib/cors v1.7.11
+	github.com/gin-gonic/gin v1.12.0
+)
+ 
 require (
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.2 // indirect
 	github.com/bytedance/sonic/loader v0.5.1 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
-	github.com/corentings/chess/v2 v2.6.1 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
-	github.com/gin-contrib/cors v1.7.11 // indirect
 	github.com/gin-contrib/sse v1.1.1 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect

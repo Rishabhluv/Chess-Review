@@ -1,76 +1,85 @@
-
-import { Suspense } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Suspense } from "react";
+import { Canvas } from "@react-three/fiber";
 import {
+  Center,
   ContactShadows,
   Environment,
+  Lightformer,
   OrbitControls,
-  Center,
   useGLTF,
-} from '@react-three/drei'
-
-function KnightModel() {
-  const { scene } = useGLTF('/models/ivory-chess-knight.glb')
+} from "@react-three/drei";
+ 
+const MODEL_URL = "/models/ivory-chess-knight.glb";
+ 
+// The model is not Draco-compressed. Turning Draco off stops drei from
+// loading a decoder from the internet.
+const USE_DRACO = false;
+ 
+const SQUARES = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((z) => ({ x, z })));
+const SQUARE_SIZE = 1.15;
+ 
+function Knight() {
+  const { scene } = useGLTF(MODEL_URL, USE_DRACO);
+ 
   return (
-    <Center>
-      <primitive
-        object={scene}
-        scale={1.1}
-        rotation={[0, Math.PI / 4, 0]}
-      />
+    <Center top>
+      <primitive object={scene} scale={1.35} rotation={[0, Math.PI / 4, 0]} />
     </Center>
-  )
+  );
 }
-
-function Scene() {
+ 
+function Knight3D() {
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+ 
   return (
-    <>
-      <ambientLight intensity={0.7} />
-
-      <directionalLight
-        position={[4, 6, 5]}
-        intensity={2.5}
-        castShadow
-      />
-
-      <KnightModel />
-
-      <ContactShadows
-        position={[0, -1.1, 0]}
-        opacity={0.5}
-        scale={5}
-        blur={2.5}
-      />
-
-      <Environment preset="studio" />
-
-      <OrbitControls
-        enableZoom={false}
-        enablePan={false}
-        enableRotate={true}
-        autoRotate
-        autoRotateSpeed={0.5}
-        rotateSpeed={0.8}
-        minPolarAngle={0.1}
-        maxPolarAngle={Math.PI - 0.1}
-      />
-    </>
-  )
+    <Canvas camera={{ position: [4.2, 3.3, 7.4], fov: 33 }}>
+      <Suspense fallback={null}>
+        <ambientLight intensity={0.5} />
+        <directionalLight position={[4, 6, 5]} intensity={1.6} />
+ 
+        <group position={[0, -1.1, 0]}>
+          <Knight />
+ 
+          {SQUARES.map(({ x, z }) => (
+            <mesh
+              key={`${x}${z}`}
+              position={[x * SQUARE_SIZE, -0.11, z * SQUARE_SIZE]}
+            >
+              <boxGeometry args={[SQUARE_SIZE, 0.2, SQUARE_SIZE]} />
+              <meshStandardMaterial
+                color={(x + z) % 2 === 0 ? "#3f6a50" : "#cfc6a8"}
+                envMapIntensity={0.35}
+                roughness={0.9}
+              />
+            </mesh>
+          ))}
+ 
+          <ContactShadows opacity={0.6} scale={4} blur={2} far={2} />
+        </group>
+ 
+        {}
+        <Environment resolution={256}>
+          <color attach="background" args={["#6f7f7c"]} />
+          <Lightformer intensity={3} position={[0, 5, 0]} scale={[8, 8, 1]} />
+          <Lightformer intensity={2} position={[5, 1, 3]} scale={[4, 6, 1]} />
+          <Lightformer intensity={1} position={[-5, 1, 1]} scale={[4, 6, 1]} />
+        </Environment>
+ 
+        <OrbitControls
+          enableZoom={false}
+          enablePan={false}
+          autoRotate={!reducedMotion}
+          autoRotateSpeed={0.7}
+          minPolarAngle={0.6}
+          maxPolarAngle={1.45}
+        />
+      </Suspense>
+    </Canvas>
+  );
 }
-
-
-export default function Knight3D() {
-  return (
-    <div className="knight-canvas">
-      <Canvas
-        camera={{ position: [3, 2, 5], fov: 40 }}
-        fallback={<p>WebGL is not supported by this browser.</p>}
-      >
-        <Suspense fallback={null}>
-          <Scene />
-        </Suspense>
-      </Canvas>
-    </div>
-  )
-}
-useGLTF.preload('/models/ivory-chess-knight.glb')
+ 
+useGLTF.preload(MODEL_URL, USE_DRACO);
+ 
+export default Knight3D;
